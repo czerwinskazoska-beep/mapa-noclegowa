@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html>
+
+  <head>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>
+	<link rel="stylesheet" href="./style1.css" type="text/css"/>
+	
+
+	
+	<link rel="stylesheet" href="https://unpkg.com/leaflet@1.3.1/dist/leaflet.css" />
+	<script src="https://unpkg.com/leaflet@1.3.1/dist/leaflet.js"></script>
+	
+	
+	<link rel="stylesheet" href="leaflet.legend.css" />
+	<script src="leaflet.legend.js"></script>
+	
+	<script type="text/javascript" src="leaflet-control-credits.js"></script>
+	<link rel="stylesheet" href="leaflet-control-credits.css" />
+	<script src = "./linie.js"> </script>
+	<script src="./informacje.js"></script>
+
+
+	<title>miejsca noclegowe</title>
+  </head>
+  
+  <body>
+  	
+
+
+    <div id="tytul">Miejsca noclegowe polskich obozów wędrownych ZHR roku 2024</div>
+	
+	<div id="map"></div>
+		
+	<script>
+	
+	var map = L.map('map',{zoomControl: false}).setView([52.1596, 19.1608], 7.4);
+
+	L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+	}).addTo(map);
+	
+	
+	
+	L.control.Legend({
+	
+    position: "topright",
+	symbolWidth: 24,
+	collapsed: true,
+    legends: [
+		{
+        	label: "miejsce noclegowe",
+		type: "image",
+       		url: "marker-blue.png",
+		},
+	
+		{
+		label: "OKRĘG ORGANIZATORA",
+		type: "rectangle",
+		color: "white",
+		},
+		
+		{
+        	label: "wielkopolski",
+		type: "polyline",
+		color: "green",
+		},
+				
+		{
+		label: "mazowiecki",
+		type: "polyline",
+		color: "red",
+		},
+
+		{
+        	label: "podkarpacki",
+		type: "polyline",
+		color: "purple",
+		},
+
+		{
+        	label: "dolnośląski",
+		type: "polyline",
+		color: "blue",
+		},
+
+		{
+        	label: "zachodni",
+		type: "polyline",
+		color: "orange",
+		}
+
+		
+		]
+	
+	}).addTo(map);
+
+		
+	L.controlCredits({
+	imageurl: './greeninfo.png',
+	imagealt: '.',
+    tooltip: 'Made by ZC',
+    width: '20px',
+    height: '20px',
+    expandcontent: 'Twórca mapy: Zofia Czerwińska',
+	}).addTo(map);
+
+	
+	function styleLinia (feature) {
+	
+		if ("wielkopolski" == feature.properties.id){
+			return {
+			weight: 4,
+			opacity: 1,
+			color: 'green',
+			}
+		}
+		
+		else if ("mazowiecki" == feature.properties.id){
+			return {
+			weight: 4,
+			opacity: 1,
+			color: 'red',
+			}
+	
+		}
+		
+		else if ("podkarpacki" == feature.properties.id){
+			return {
+			weight: 4,
+			opacity: 1,
+			color: 'purple',
+			}
+			}
+			
+		else if ("dolnośląski" == feature.properties.id){
+			return {
+			weight: 4,
+			opacity: 1,
+			color: 'blue',
+			}
+			}
+
+		else if ("zachodni" == feature.properties.id){
+			return {
+			weight: 4,
+			opacity: 1,
+			color: 'orange',
+			}
+			}
+
+	}
+	
+	var styleBufor = {
+    color: 'transparent', 
+    weight: 20,           
+    opacity: 0,           
+    pane: 'overlayPane'  
+};
+
+var buforKlikalnosci = L.geoJson(linie, {
+    style: styleBufor, 
+    onEachFeature: function (feature, layer) {
+        
+        layer.on('click', function (e) {
+            var lineBounds = layer.getBounds();
+            map.fitBounds(lineBounds, {
+                padding: [50, 50],
+            });
+
+        });
+        
+    }
+}).addTo(map);
+
+	var warstwa = L.geoJson(linie, {
+    	style: styleLinia,
+    	
+}).addTo(map);
+
+	var lineCount = {}; 
+
+	linie.features.forEach(feature => {
+    var lineId = feature.properties.id;
+
+    if (lineCount[lineId] === undefined) {
+         lineCount[lineId] = 0;  }
+    
+    feature.properties.lineIndex = lineCount[lineId]; 
+    
+    lineCount[lineId]++; 
+});
+
+
+	
+	var points = {
+    type: "FeatureCollection",
+    features: []
+	};
+
+	linie.features.forEach(feature => {
+    	if (feature.geometry.type === "LineString") {
+	var lineId = feature.properties.id;
+        var lineIndex = feature.properties.lineIndex;
+        var uniqueKey = lineId + '_' + lineIndex; 
+        var popupsForThisLine = customPopups[uniqueKey] || [];
+                
+        feature.geometry.coordinates.forEach((coord, i) => { 
+          
+            var popupText = popupsForThisLine[i] || `Brak zdefiniowanego tekstu dla: ${uniqueKey}, wierzchołek ${i + 1}`
+                points.features.push({
+                type: "Feature",
+                properties: {
+                           ...feature.properties,
+		           popupContent: popupText 
+                },
+                geometry: {
+                    type: "Point",
+                    coordinates: coord
+                }
+            });
+        });
+    }
+});
+
+	var MIN_ZOOM_LEVEL = 9;
+
+
+	var markersLayer = L.geoJson(points, {
+    	pointToLayer: (feature, latlng) =>{
+        var marker = L.marker(latlng);
+        marker.bindPopup(feature.properties.popupContent);
+        return marker;
+    }
+});
+
+	function updateMarkersVisibility() {
+    	var currentZoom = map.getZoom();
+
+    if (currentZoom >= MIN_ZOOM_LEVEL) {
+               if (!map.hasLayer(markersLayer)) {
+            markersLayer.addTo(map);
+                    }
+    } else {
+        if (map.hasLayer(markersLayer)) {
+            map.removeLayer(markersLayer);
+       
+        }
+    }
+}
+
+
+map.on('zoomend', updateMarkersVisibility);
+updateMarkersVisibility();
+
+
+
+
+	</script>
+	
+  </body>
+  
+</html>
